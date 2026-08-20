@@ -73,7 +73,7 @@ export default function InvoiceModal({
       .join('\n');
 
     const text = lang === 'ar'
-      ? `📄 *فاتورة مبيعات - ${shopName}*\n` +
+      ? `📄 *فاتورة مبيعات - ${nameToDisplay}*\n` +
         `رقم الفاتورة: #${transaction.id.toUpperCase()}\n` +
         `التاريخ: ${formattedDate}\n` +
         `--------------------\n` +
@@ -82,7 +82,7 @@ export default function InvoiceModal({
         `المجموع الكلي: *${transaction.totalAmount.toFixed(2)} د.ج*\n` +
         `طريقة السداد: ${transaction.paymentMethod.toUpperCase()}\n` +
         `شكراً لتسوقكم معنا!`
-      : `📄 *Sales Invoice - ${shopName}*\n` +
+      : `📄 *Sales Invoice - ${nameToDisplay}*\n` +
         `Invoice ID: #${transaction.id.toUpperCase()}\n` +
         `Date: ${formattedDate}\n` +
         `--------------------\n` +
@@ -97,7 +97,7 @@ export default function InvoiceModal({
   };
 
   const qrCodeData = JSON.stringify({
-    store: shopName,
+    store: nameToDisplay,
     inv: transaction.id,
     total: transaction.totalAmount,
     date: transaction.date
@@ -115,7 +115,9 @@ export default function InvoiceModal({
             </div>
             <div>
               <h3 className="text-sm font-extrabold font-display text-slate-950">
-                {lang === 'ar' ? 'فاتورة مبيعات رسمية' : 'Official Sales Invoice'}
+                {isNewSale 
+                  ? (lang === 'ar' ? 'فاتورة مبيعات رسمية' : 'Official Sales Invoice')
+                  : (lang === 'ar' ? 'فاتورة مبيعات (معاينة وتصدير PDF)' : 'Sales Invoice (PDF Export)')}
               </h3>
               <p className="text-[11px] text-slate-500 font-mono">
                 #{transaction.id.toUpperCase()}

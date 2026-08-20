@@ -1,20 +1,34 @@
 import React, { useState } from 'react';
 import { Language, Product, SaleItem, CustomerDebt, Transaction } from '../types';
 import { CATEGORIES } from '../data';
-import { Search, ShoppingCart, Trash2, CreditCard, DollarSign, UserCheck, Check, Plus, AlertCircle, Camera, CheckCircle2, Package } from 'lucide-react';
+import { Search, ShoppingCart, Trash2, CreditCard, DollarSign, UserCheck, Check, Plus, AlertCircle, Camera, CheckCircle2, Package, FileDown, FileText, Printer } from 'lucide-react';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import InvoiceModal from './InvoiceModal';
 import { playBeepSound, playCashRegisterSound, playErrorSound, playNotificationSound, playSuccessSound, playClickSound } from '../utils/audio';
 
 interface SalesTabProps {
   lang: Language;
+  shopName?: string;
+  shopPhone?: string;
+  shopAddress?: string;
+  shopLogo?: string;
   products: Product[];
   debts: CustomerDebt[];
   onCompleteSale: (transaction: Transaction, updatedProducts: Product[], updatedDebts?: CustomerDebt[]) => void;
   onAddCustomer: (newCustomer: CustomerDebt) => void;
 }
 
-export default function SalesTab({ lang, products, debts, onCompleteSale, onAddCustomer }: SalesTabProps) {
+export default function SalesTab({ 
+  lang, 
+  shopName,
+  shopPhone,
+  shopAddress,
+  shopLogo,
+  products, 
+  debts, 
+  onCompleteSale, 
+  onAddCustomer 
+}: SalesTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [cart, setCart] = useState<SaleItem[]>([]);
@@ -30,8 +44,8 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
   const [showCameraScanner, setShowCameraScanner] = useState(false);
   const [scanToast, setScanToast] = useState<{ message: string; isError?: boolean } | null>(null);
 
-  // Completed transaction state for instant Invoice modal
-  const [completedTxForInvoice, setCompletedTxForInvoice] = useState<Transaction | null>(null);
+  // Active transaction state for Invoice modal (new sale or exported current sale)
+  const [activeInvoiceModal, setActiveInvoiceModal] = useState<{ transaction: Transaction; isNewSale: boolean } | null>(null);
 
   const triggerToast = (message: string, isError = false) => {
     if (isError) {
@@ -96,7 +110,10 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
       debt: "آجل (على الحساب)",
       selectDebtor: "اختر العميل المدين",
       addDebtorBtn: "عميل جديد",
-      completeSale: "إتمام عملية البيع وطباعة الفاتورة",
+      completeSale: "إتمام عملية البيع وتسجيل المعاملة",
+      exportInvoice: "تصدير فاتورة (PDF)",
+      exportInvoiceDesc: "توليد ملف PDF جاهز للطباعة أو المشاركة للعملية الحالية",
+      cartEmptyExportWarning: "يرجى إضافة سلع إلى السلة أولاً لتصدير الفاتورة!",
       stockWarning: "الكمية المحددة بالبيع تتجاوز المتاح في المخزن!",
       insufficientStock: "مخزون غير كافٍ!",
       successSale: "تمت العملية بنجاح! تم تسجيل الفاتورة وتعديل المخزون.",
@@ -124,7 +141,10 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
       debt: "Store Debt (On Credit)",
       selectDebtor: "Select Debtor Customer",
       addDebtorBtn: "New Debtor",
-      completeSale: "Complete Register & Print Invoice",
+      completeSale: "Complete Sale & Finalize Transaction",
+      exportInvoice: "Export Invoice (PDF)",
+      exportInvoiceDesc: "Generate printable or shareable PDF invoice of current sale",
+      cartEmptyExportWarning: "Please add products to cart first to export invoice!",
       stockWarning: "Requested quantity exceeds available stock!",
       insufficientStock: "Insufficient stock!",
       successSale: "Success! Sale registered, stock deducted, and accounts adjusted.",
@@ -293,11 +313,34 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
       setCart([]);
       setSelectedDebtorId('');
       playCashRegisterSound();
-      setCompletedTxForInvoice(transaction);
+      setActiveInvoiceModal({ transaction, isNewSale: true });
     } catch (err: any) {
       playErrorSound();
       alert(err.message || 'Error executing cashier checkout.');
     }
+  };
+
+  // Export invoice directly from current cart without mandatory checkout reset
+  const handleExportCurrentInvoice = () => {
+    if (cart.length === 0) {
+      triggerToast(t.cartEmptyExportWarning, true);
+      return;
+    }
+
+    const debtor = debts.find(d => d.id === selectedDebtorId);
+    const profit = cart.reduce((sum, item) => sum + ((item.sellingPrice - item.buyingPrice) * item.quantity), 0);
+    const currentTx: Transaction = {
+      id: 'INV-' + Math.floor(100000 + Math.random() * 900000).toString(),
+      date: new Date().toISOString(),
+      items: [...cart],
+      totalAmount: totalAmount,
+      profit: profit,
+      paymentMethod: paymentMethod,
+      ...(paymentMethod === 'debt' && debtor ? { customerId: debtor.id, customerName: debtor.name } : {})
+    };
+
+    playClickSound();
+    setActiveInvoiceModal({ transaction: currentTx, isNewSale: false });
   };
 
   const handleAddDebtorSubmit = (e: React.FormEvent) => {
@@ -467,9 +510,22 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
               <ShoppingCart size={16} className="text-[#006c49]" />
               <span>{t.cartTitle}</span>
             </h3>
-            <span className="bg-slate-100 px-2.5 py-0.5 text-slate-700 rounded-full text-[10px] font-bold">
-              {cart.reduce((sum, i) => sum + i.quantity, 0)} {cart.reduce((sum, i) => sum + i.quantity, 0) === 1 ? t.itemLabel : t.itemsLabel}
-            </span>
+            <div className="flex items-center gap-2">
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportCurrentInvoice}
+                  title={t.exportInvoiceDesc}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80 rounded-xl text-[11px] font-bold font-display cursor-pointer transition-all active:scale-95 shadow-2xs"
+                >
+                  <FileDown size={13} className="text-emerald-700" />
+                  <span>{lang === 'ar' ? 'تصدير فاتورة' : 'Export Invoice'}</span>
+                </button>
+              )}
+              <span className="bg-slate-100 px-2.5 py-0.5 text-slate-700 rounded-full text-[10px] font-bold">
+                {cart.reduce((sum, i) => sum + i.quantity, 0)} {cart.reduce((sum, i) => sum + i.quantity, 0) === 1 ? t.itemLabel : t.itemsLabel}
+              </span>
+            </div>
           </div>
 
           {/* Cart items list */}
@@ -623,15 +679,32 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
             </div>
           )}
 
-          {/* Checkout Submit */}
-          <button
-            onClick={handleCheckout}
-            disabled={cart.length === 0}
-            className="w-full py-3 bg-[#0F172A] hover:bg-slate-800 text-white font-bold font-display text-xs rounded-xl shadow-md transition-all flex justify-center items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Check size={16} />
-            <span>{t.completeSale}</span>
-          </button>
+          {/* Checkout and Export Actions */}
+          <div className="space-y-2 pt-1">
+            {/* Export Invoice Button */}
+            <button
+              type="button"
+              onClick={handleExportCurrentInvoice}
+              disabled={cart.length === 0}
+              title={t.exportInvoiceDesc}
+              className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold font-display text-xs rounded-xl shadow-xs transition-all flex justify-center items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
+            >
+              <FileDown size={15} />
+              <span>{t.exportInvoice}</span>
+              <span className="bg-emerald-900/60 text-emerald-100 text-[10px] px-1.5 py-0.5 rounded font-mono uppercase font-bold">PDF</span>
+            </button>
+
+            {/* Complete Sale Submit */}
+            <button
+              type="button"
+              onClick={handleCheckout}
+              disabled={cart.length === 0}
+              className="w-full py-3 bg-[#0F172A] hover:bg-slate-800 text-white font-bold font-display text-xs rounded-xl shadow-md transition-all flex justify-center items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
+            >
+              <Check size={16} />
+              <span>{t.completeSale}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -705,13 +778,17 @@ export default function SalesTab({ lang, products, debts, onCompleteSale, onAddC
         />
       )}
 
-      {/* Official Invoice Print/PDF Modal on Sale Complete */}
-      {completedTxForInvoice && (
+      {/* Official Invoice Print/PDF Modal (Export Current Sale or Completed Sale) */}
+      {activeInvoiceModal && (
         <InvoiceModal
           lang={lang}
-          transaction={completedTxForInvoice}
-          isNewSale={true}
-          onClose={() => setCompletedTxForInvoice(null)}
+          transaction={activeInvoiceModal.transaction}
+          isNewSale={activeInvoiceModal.isNewSale}
+          shopName={shopName}
+          shopPhone={shopPhone}
+          shopAddress={shopAddress}
+          shopLogo={shopLogo}
+          onClose={() => setActiveInvoiceModal(null)}
         />
       )}
 

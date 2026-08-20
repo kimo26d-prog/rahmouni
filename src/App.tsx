@@ -851,6 +851,10 @@ export default function App() {
         {activeTab === 'sales' && (
           <SalesTab 
             lang={lang} 
+            shopName={shopName}
+            shopPhone={shopPhone}
+            shopAddress={shopAddress}
+            shopLogo={shopLogo}
             products={products} 
             debts={debts} 
             onCompleteSale={handleCompleteSale}
